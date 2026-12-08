@@ -2,14 +2,15 @@
 // SPDX-FileCopyrightText: See the NOTICE file distributed with this work for additional information regarding copyright ownership
 // SPDX-FileContributor: Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements
 
-use crate::coalesce::{InProgressArray, append_gathered_nulls, check_filter_len};
+use crate::coalesce::{
+    InProgressArray, append_gathered_nulls, check_filter_len, finish_fixed_width_array,
+};
 use crate::filter::{FilterIndices, FilterPredicate, FilterSelection, FilterSlices};
 use arrow_array::cast::AsArray;
 use arrow_array::{Array, ArrayRef, ArrowPrimitiveType, PrimitiveArray, UInt32Array};
 use arrow_buffer::{NullBuffer, NullBufferBuilder, ScalarBuffer};
 use arrow_schema::{ArrowError, DataType};
 use std::fmt::Debug;
-use std::sync::Arc;
 
 /// InProgressArray for [`PrimitiveArray`]
 #[derive(Debug)]
@@ -279,7 +280,7 @@ impl<T: ArrowPrimitiveType + Debug> InProgressArray for InProgressPrimitiveArray
         let array = PrimitiveArray::<T>::try_new(ScalarBuffer::from(values), nulls)?
             // preserve timezone / precision+scale if applicable
             .with_data_type(self.data_type.clone());
-        Ok(Arc::new(array))
+        Ok(finish_fixed_width_array(array, self.batch_size))
     }
 
     fn size(&self) -> usize {
@@ -298,6 +299,7 @@ mod tests {
     use crate::take::take;
     use arrow_array::types::Int32Type;
     use arrow_array::{BooleanArray, Int32Array, UInt32Array};
+    use std::sync::Arc;
 
     #[test]
     fn test_copy_rows_by_filter_index_iterator() {

@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: See the NOTICE file distributed with this work for additional information regarding copyright ownership
 // SPDX-FileContributor: Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements
 
-use super::InProgressArray;
+use super::{InProgressArray, finish_fixed_width_array};
 use crate::filter::FilterPredicate;
 use arrow_array::builder::FixedSizeBinaryBuilder;
 use arrow_array::cast::AsArray;
 use arrow_array::{Array, ArrayRef};
 use arrow_schema::ArrowError;
-use std::sync::Arc;
 
 /// Specialized [`InProgressArray`] for `FixedSizeBinary` columns.
 #[derive(Debug)]
@@ -70,7 +69,7 @@ impl InProgressArray for InProgressFixedSizeBinaryArray {
             .builder
             .take()
             .unwrap_or_else(|| FixedSizeBinaryBuilder::new(self.value_length));
-        Ok(Arc::new(b.finish()))
+        Ok(finish_fixed_width_array(b.finish(), self.batch_size))
     }
 
     fn size(&self) -> usize {
@@ -87,6 +86,7 @@ mod tests {
     use super::*;
     use crate::filter::FilterBuilder;
     use arrow_array::{BooleanArray, FixedSizeBinaryArray};
+    use std::sync::Arc;
 
     fn make_fsb(value_length: i32, data: &[Option<&[u8]>]) -> FixedSizeBinaryArray {
         let mut b = FixedSizeBinaryBuilder::with_capacity(data.len(), value_length);

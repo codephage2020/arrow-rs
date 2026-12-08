@@ -41,6 +41,14 @@ use generic::GenericInProgressArray;
 use list::InProgressListArray;
 use primitive::InProgressPrimitiveArray;
 
+fn finish_fixed_width_array(mut array: impl Array + 'static, target_rows: usize) -> ArrayRef {
+    // Reallocate only when at least half of the reserved rows would be unused.
+    if array.len() <= target_rows / 2 {
+        array.shrink_to_fit();
+    }
+    Arc::new(array)
+}
+
 /// Appends the validity bits selected by `indices` to `nulls`.
 ///
 /// # Safety
@@ -1134,6 +1142,38 @@ mod tests {
             .with_batch_size(21)
             .with_expected_output_sizes(vec![21, 21, 21, 17])
             .run();
+    }
+
+    #[test]
+    fn test_fixed_width_tail_capacity() {
+        let ids = FixedSizeBinaryArray::try_from_sparse_iter_with_size(
+            [Some([7u8; 16]), None].into_iter(),
+            16,
+        )
+        .unwrap();
+        let values = Int64Array::from(vec![Some(42), None]);
+        let batch = RecordBatch::try_from_iter([
+            ("id", Arc::new(ids) as ArrayRef),
+            ("v", Arc::new(values) as ArrayRef),
+        ])
+        .unwrap();
+        let mut coalescer = BatchCoalescer::new(batch.schema(), 8192);
+        for row in 0..batch.num_rows() {
+            let input = batch.slice(row, 1);
+            coalescer.push_batch(input.clone()).unwrap();
+            coalescer.finish_buffered_batch().unwrap();
+            let output = coalescer.next_completed_batch().unwrap();
+            assert_eq!(output, input);
+            for column in output.columns() {
+                // Allow for validity bits and allocator alignment.
+                let retained = column.get_buffer_memory_size();
+                assert!(
+                    retained <= 128,
+                    "{} retained {retained} bytes",
+                    column.data_type()
+                );
+            }
+        }
     }
 
     #[test]
