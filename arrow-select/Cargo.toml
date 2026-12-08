@@ -38,5 +38,9 @@ rand = { version = "0.10", default-features = false, features = ["std", "std_rng
 name = "filter_bits"
 harness = false
 
+[[bench]]
+name = "coalesce_fixed_width"
+harness = false
+
 [lints]
 workspace = true
